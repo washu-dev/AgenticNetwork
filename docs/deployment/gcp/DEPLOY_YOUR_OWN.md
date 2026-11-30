@@ -381,14 +381,20 @@ export CHAT_APP_SECRETS="${CHAT_APP_SECRETS},OPENAI_API_KEY=llm-api-key:latest"
 ```
 
 **B. Vertex AI (no key).** With `PLANNER_LLM_PROVIDER=vertex` the planner mints a short-lived
-token from its service account on each call, so it needs no `OPENAI_API_KEY`. The model name is the
-one the reference validated (`MIGRATION.md`, "LLM hosting").
+token from its service account on each call, so it needs no `OPENAI_API_KEY`. The reference runs
+`google/gemini-3.1-flash-lite`, the cheapest current model (about $0.25 in / $1.50 out per million
+tokens; `google/gemini-2.5-flash` is deprecated and its Flash-Lite retired), with
+`google/gemini-3.5-flash-lite` as the fallback. The Gemini 3 models answer only on the **global**
+endpoint, and need a chat app built after 2026-11-30, which sends their tool calls' `thought_signature`
+back (`chat_app/planner/llm_client.py`, `_message_to_dict`); an older one fails every turn with 400.
 
 ```bash
 gcloud projects add-iam-policy-binding "$PROJECT_ID" \
   --member="serviceAccount:${CHAT_APP_SA}" --role=roles/aiplatform.user --condition=None
-export VERTEX_URL="https://${REGION}-aiplatform.googleapis.com/v1/projects/${PROJECT_ID}/locations/${REGION}/endpoints/openapi"
-export LLM_ENV="PLANNER_LLM_PROVIDER=vertex,OPENAI_BASE_URL=${VERTEX_URL},PLANNER_LLM_MODEL=google/gemini-2.5-flash"
+export VERTEX_URL="https://aiplatform.googleapis.com/v1/projects/${PROJECT_ID}/locations/global/endpoints/openapi"
+export LLM_ENV="PLANNER_LLM_PROVIDER=vertex,OPENAI_BASE_URL=${VERTEX_URL},PLANNER_LLM_MODEL=google/gemini-3.1-flash-lite"
+# Fallback on another model, for an outage or capacity error on the first:
+export LLM_ENV="${LLM_ENV},PLANNER_LLM_FALLBACK_PROVIDER=vertex,PLANNER_LLM_FALLBACK_BASE_URL=${VERTEX_URL},PLANNER_LLM_FALLBACK_MODEL=google/gemini-3.5-flash-lite"
 ```
 
 **C. Self-hosted vLLM.** vLLM must be reachable from the VPC (for example on a GPU VM, or through a
@@ -408,7 +414,7 @@ export CHAT_APP_SECRETS="${CHAT_APP_SECRETS},OPENAI_API_KEY=llm-api-key:latest"
 ```
 
 **Optional failover**, as in the reference (vLLM primary, Vertex fallback): add
-`PLANNER_LLM_FALLBACK_PROVIDER=vertex,PLANNER_LLM_FALLBACK_BASE_URL=${VERTEX_URL},PLANNER_LLM_FALLBACK_MODEL=google/gemini-2.5-flash`
+`PLANNER_LLM_FALLBACK_PROVIDER=vertex,PLANNER_LLM_FALLBACK_BASE_URL=${VERTEX_URL},PLANNER_LLM_FALLBACK_MODEL=google/gemini-3.1-flash-lite`
 to `LLM_ENV` and grant the chat app's service account `roles/aiplatform.user` as in option B. The
 planner switches on connection errors, timeouts and 5xx answers.
 

@@ -21,9 +21,13 @@ order at the end.
 
 ## Phase 0: Decisions (settle before building)
 
-- [x] **LLM: stay on the ENGR cluster for now (decided 2026-11-25).** ENGR vLLM (`gpt-oss-120b`)
-      stays primary through the `vllm-relay` VM, with Vertex as the fallback. Revisit later; Phase 3
-      now only hardens the relay path.
+- [x] **LLM: Vertex Gemini, cheapest model (decided 2026-11-30; replaces "stay on the ENGR cluster",
+      2026-11-25).** `google/gemini-3.1-flash-lite` for the chat app and the disaster agent, with
+      `google/gemini-3.5-flash-lite` as the chat app's fallback. Chosen on price ($0.25 in / $1.50 out per
+      1M tokens vs $0.30 / $2.50 for 3.5 Flash-Lite and the deprecated 2.5 Flash) and a routing benchmark
+      on the 84 developer-written queries (`benchmarks/llm_routing_bench.py`): right agent 66.7% (3.5
+      Flash-Lite 69.0%, 2.5 Flash 61.9%), median turn 3.2 s (2.5 Flash 5.9 s). Needed a planner fix to send
+      Gemini 3 thought signatures back (commit `f4595b7`).
 - [x] **Agents use `ingress=all`, IAM-only (decided 2026-11-25).** This fixes the Nov 16 404s
       (`RESULTS.md` §12). Agents accept traffic from the internet, but every request still needs a
       Google ID token from an account with `run.invoker` (`--no-allow-unauthenticated`). The chat app
@@ -186,6 +190,9 @@ order at the end.
       listing with 2 agents, growing with directory size). Add the proposed ~10 s cache for the chat
       app's listing with one fetch in flight (`RESULTS.md` §11). Longer term, replace the `dirctl`
       subprocess with a network/gRPC client (`MIGRATION.md` hardening backlog).
+- [ ] **Revisit (2026-11-30):** on Gemini 3.1 Flash-Lite, turns are 2–3× faster, so one instance now tops
+      out at about 300 turns/min (40–60 users; `benchmarks/RESULTS.md` §15). Beyond that: `--max-instances=2`
+      plus Cloud SQL headroom (14 connections at 60 users vs ~25 on `db-f1-micro`).
 - [x] **Not needed at this size (load test 2026-11-25).** With the listing cache, one instance served
       204 turns/min at 20 users with no 429s, CPU p99 ≤ 17%, Cloud SQL ≤ 9 connections
       (`benchmarks/RESULTS.md` §13). Kept at max 1. More instances would add redundancy, not
@@ -212,7 +219,12 @@ order at the end.
 
 **Done when:** the load test passes at the target with real agent calls succeeding.
 
-## Phase 3: LLM path (ENGR vLLM primary, Vertex fallback)
+## Phase 3: LLM path
+
+**Superseded 2026-11-30:** the LLM moved to Vertex Gemini (Phase 0), so the relay below is no longer in
+the request path. It still runs (about $11/month); stop or delete `vllm-relay`, its firewall rule
+`allow-vllm-relay-from-connector` and the `vllm-api-key` secret once nobody needs the cluster model.
+The record below stays for that path.
 
 Decided 2026-11-25: the LLM stays on the ENGR cluster for now. This phase makes that path dependable.
 

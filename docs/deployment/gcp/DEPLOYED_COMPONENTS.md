@@ -31,7 +31,7 @@ Onboarding path (automated, Cloud Build since 2026-11-25):
 ## Components
 
 **Cloud Run `chat-app`** — the chat app with the planner. Image
-`us-central1-docker.pkg.dev/di2-agenticweb/agenticnetwork/agenticnetwork-chat-app:cc97409`, started
+`us-central1-docker.pkg.dev/di2-agenticweb/agenticnetwork/agenticnetwork-chat-app:f4595b7`, started
 with `python -m chat_app`. `REGISTRATION_SERVICE_URL` points at `registration` (the `/register/*`
 pass-through authenticates with an ID token), `ADMIN_EMAILS` (two admins), `PLANNER_POLICY_MODE=strict`. `CHAT_APP_DIRECTORY_CACHE_SECONDS=10`; health probes skip `*.run.app` agents.
 One instance served 204 turns/min at 20 users on 2026-11-25 (`benchmarks/RESULTS.md` §13). min 0, max 1, 1 vCPU, 1 GiB,
@@ -40,11 +40,10 @@ Its replacement, `chat-app@`, is created and granted its secrets and invoker rig
 the Owner's `cloudsql.client` and `aiplatform.user` grants (checklist Phase 4). `ingress=all` + `--no-allow-unauthenticated`
 (IAM-private; reach it with `gcloud run services proxy`). `CHAT_APP_ALLOW_ANON=1` until the front door
 exists. Connector `planner-connector`, egress `private-ranges-only`, Cloud SQL attached.
-- LLM: **Vertex `google/gemini-2.5-flash` primary**, vLLM (`openai/gpt-oss-120b` via the relay) as
-  fallback. The intended order is the reverse: switch back once the ENGR vLLM job is up (it was down on
-  2026-11-16 and 2026-11-25).
+- LLM (since 2026-11-30): **Vertex `google/gemini-3.1-flash-lite`** on the global endpoint, with
+  `google/gemini-3.5-flash-lite` as the fallback. The ENGR vLLM is no longer used.
 - Secrets: `DATABASE_URL` ← `registration-db-dsn`, `CREDENTIALS_ENCRYPTION_KEY` ←
-  `credentials-encryption-key` (created 2026-11-25), `OPENAI_API_KEY` ← `vllm-api-key`.
+  `credentials-encryption-key` (created 2026-11-25). `OPENAI_API_KEY` (`vllm-api-key`) removed 2026-11-30.
 
 **Cloud Run `registration`** — the registration service and
 `CloudRunBackend` host. Image `.../agenticnetwork/agenticnetwork-registration:18e5ead` (Artifact
@@ -64,7 +63,8 @@ Secrets: `DATABASE_URL` ← `registration-db-dsn`, `GITHUB_TOKEN` ← `github-to
 
 **Cloud Run agents (on-demand, min 0)**
 - `disaster` — manual deploy from the July work; image copied to Artifact Registry
-  (`agenticnetwork-disaster:vertex`) on 2026-11-25. Vertex Gemini, `ingress=all`, runs as
+  (`agenticnetwork-disaster:vertex`) on 2026-11-25. `google/gemini-3.1-flash-lite` (global endpoint) since
+  2026-11-30, `ingress=all`, runs as
   `agent-runtime@`. Answers through the chat app.
 - `agent-echo-test` — deployed by the `CloudRunBackend` in August; switched to `ingress=all` on
   2026-11-25 (the chat app reaches it). Registered with skill id 1 (a category), so the directory
