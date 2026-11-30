@@ -270,25 +270,49 @@ def _uploaded_files_summary(files: list[dict[str, Any]]) -> list[dict[str, Any]]
 
 
 def _message_to_dict(message: Any) -> dict[str, Any]:
-    """Convert a Chat Completions message object to a plain dict for history."""
+    """Convert a Chat Completions message object to a plain dict for history.
+
+    Keeps only the first tool call: the planner runs one per step
+    (_extract_tool_call_from_message) and answers only that one, and a call left
+    without a tool response makes the next request invalid.
+
+    Keeps each call's ``extra_content``: Gemini 3 models on Vertex's OpenAI-compatible
+    endpoint put a ``thought_signature`` there and refuse the next request (400,
+    "Function call is missing a thought_signature") unless it is sent back.
+    """
     msg: dict[str, Any] = {"role": "assistant"}
     content = getattr(message, "content", None)
     if content:
         msg["content"] = content
     tool_calls = getattr(message, "tool_calls", None)
     if tool_calls:
-        msg["tool_calls"] = [
-            {
-                "id": tc.id,
-                "type": "function",
-                "function": {
-                    "name": tc.function.name,
-                    "arguments": tc.function.arguments,
-                },
-            }
-            for tc in tool_calls
-        ]
+        tc = tool_calls[0]
+        call: dict[str, Any] = {
+            "id": tc.id,
+            "type": "function",
+            "function": {
+                "name": tc.function.name,
+                "arguments": tc.function.arguments,
+            },
+        }
+        extra = _extra_content(tc)
+        if extra:
+            call["extra_content"] = extra
+        msg["tool_calls"] = [call]
     return msg
+
+
+def _extra_content(tool_call: Any) -> dict[str, Any] | None:
+    """A provider's extra fields on a tool call (the OpenAI SDK keeps unknown fields
+    in ``model_extra``), as a plain dict."""
+    extra = getattr(tool_call, "extra_content", None)
+    if extra is None:
+        extra = (getattr(tool_call, "model_extra", None) or {}).get("extra_content")
+    if extra is None:
+        return None
+    if hasattr(extra, "model_dump"):
+        extra = extra.model_dump()
+    return dict(extra) if isinstance(extra, dict) else None
 
 
 def _extract_tool_call_from_message(message: Any) -> ToolCall:
