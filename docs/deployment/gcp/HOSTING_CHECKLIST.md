@@ -222,8 +222,11 @@ order at the end.
 ## Phase 3: LLM path
 
 **Superseded 2026-11-30:** the LLM moved to Vertex Gemini (Phase 0), so the relay below is no longer in
-the request path. It still runs (about $11/month); stop or delete `vllm-relay`, its firewall rule
-`allow-vllm-relay-from-connector` and the `vllm-api-key` secret once nobody needs the cluster model.
+the request path. **`vllm-relay` was stopped on 2026-11-30** (no charge for the VM while stopped; a few
+cents a month for its 10 GB disk). To use the cluster model again: `gcloud compute instances start
+vllm-relay --zone=us-central1-a`, then point the chat app's LLM settings back at it. Its firewall rule
+`allow-vllm-relay-from-connector`, the `vllm-api-key` secret and `deployment/relay/` are kept; delete them
+with the VM if the cluster model is not coming back.
 The record below stays for that path.
 
 Decided 2026-11-25: the LLM stays on the ENGR cluster for now. This phase makes that path dependable.

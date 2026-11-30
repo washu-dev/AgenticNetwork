@@ -84,7 +84,8 @@ co-located `registry:2` (host networking, sqlite, `ads_daemon.gcp.yaml`). A star
 refuses category-level skills. Logs repeat `Failed to get namespace entries for labels` every 5 s for
 one record (not yet investigated).
 
-**`vllm-relay` VM** — e2-micro (`10.128.0.2`). `vllm-tunnel.service` forwards `:8100` to whichever ENGR
+**`vllm-relay` VM** — **stopped 2026-11-30**: the LLM moved to Vertex Gemini, so nothing uses it.
+e2-micro (`10.128.0.2`). `vllm-tunnel.service` forwards `:8100` to whichever ENGR
 node runs the `agenticnetwork-vllm` Slurm job (looked up with `squeue` on the login host, as the ENGR
 account the tunnel logs in with), and `vllm-tunnel-check.timer` reconnects when vLLM stops answering
 (`deployment/relay/`, installed 2026-11-25). No vLLM job was running on 2026-11-25. Alert policy "Chat
@@ -110,7 +111,7 @@ token), `vllm-api-key`, `disaster-card`, and `registration-db-password` (superse
 
 ## Cost / pause
 
-Always-on billers: Cloud SQL, the `ads` and `vllm-relay` VMs, and the connector (min 2 instances).
+Always-on billers: Cloud SQL, the `ads` VM, and the connector (min 2 instances). `vllm-relay` is stopped.
 `chat-app` and `registration` run at min 0, so they bill while serving and while an idle instance
 lingers. To pause the rest: `gcloud compute instances stop ads vllm-relay --zone=us-central1-a` and
 `gcloud sql instances patch agenticnetwork-db --activation-policy=NEVER` (restart both before use). The
