@@ -149,6 +149,15 @@ order at the end.
       without a token gets 403. Re-run the load test with the driver's strict check: echoed text
       returned and `call_agent` completed. Update the deploy text in `DEPLOY_YOUR_OWN.md` step 13
       and its 404 troubleshooting row.
+- [ ] **Round trip run 2026-11-30, blocked at the deploy.** Grants made: `registration-service@` got
+      Cloud Build Editor (`roles/cloudbuild.editor`, which includes starting and reading builds);
+      `agent-builder@` got Artifact Registry Editor (no log role; builds ran anyway). Re-approving Loop Check
+      built its image in Cloud Build (40 s, as `agent-builder@`), the `cloud-builds` Pub/Sub notice woke
+      `registration`, which marked it `image_ready`, then the deploy failed:
+      `403 artifactregistry.repositories.downloadArtifacts` — Cloud Run checks that the *deployer* can read
+      the image. **Still needed (Owner): `roles/artifactregistry.reader` for `registration-service@` on
+      the `agenticnetwork` repository** (now in `gcp_cloud_build_setup.sh`). Then restart Loop Check (or
+      the registration service: recovery retries a `failed` row that has an image).
 - [ ] **Code done and deployed; waiting on the project Owner.** Built 2026-11-25 (commit `18e5ead`,
       `registration_service/gcp_build.py`, 10 tests); deployed to `registration` with
       `AGENT_BUILDER=cloudbuild`, `AGENT_CODE_BUCKET=di2-agenticweb-agent-code`,
@@ -270,7 +279,10 @@ outage raises an alert while chat keeps working on Vertex.
 
 ## Phase 4: Security and IAM hardening
 
-- [ ] **Dedicated chat-app service account: prepared, waiting on the Owner.** Created 2026-11-25:
+- [ ] **Dedicated chat-app service account: still blocked (2026-11-30).** The grant made was AI Platform
+      Editor (`roles/ml.editor`, the legacy AI Platform role: no Vertex or Cloud SQL access); it can be
+      removed. Still needed: `roles/cloudsql.client` and `roles/aiplatform.user` for `chat-app@`.
+      **Dedicated chat-app service account: prepared, waiting on the Owner.** Created 2026-11-25:
       `chat-app@`, with `secretAccessor` on `registration-db-dsn`, `credentials-encryption-key` and
       `vllm-api-key`, and `run.invoker` on `registration`, `disaster` and `agent-echo-test`. Still needed,
       project-level (Owner): `roles/cloudsql.client` and `roles/aiplatform.user` for it. Then, in this order:

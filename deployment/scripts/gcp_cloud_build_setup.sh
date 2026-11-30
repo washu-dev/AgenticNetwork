@@ -22,10 +22,10 @@
 # Run gcp_iam_step7.sh first (it creates registration-service@) and deploy the
 # registration service first (the subscription needs its URL).
 #
-# Idempotent. Three bindings are project-level or repository-level and need
+# Idempotent. Four bindings are project-level or repository-level and need
 # roles/owner or roles/resourcemanager.projectIamAdmin (Editor is not enough):
 # cloudbuild.builds.editor and logging.logWriter on the project, and
-# artifactregistry.writer on the repository. Everything else needs Editor plus
+# artifactregistry.writer (agent-builder) and artifactregistry.reader (registration) on the repository. Everything else needs Editor plus
 # roles/iam.serviceAccountAdmin and roles/run.admin.
 set -euo pipefail
 
@@ -72,6 +72,10 @@ gcloud projects add-iam-policy-binding "$PROJECT" \
 # Owner / projectIamAdmin needed for the project binding:
 gcloud projects add-iam-policy-binding "$PROJECT" \
   --member="serviceAccount:${REG_SA}" --role=roles/cloudbuild.builds.editor --condition=None --format=none
+# Deploying an agent: Cloud Run checks that the deployer can read the image (403
+# "artifactregistry.repositories.downloadArtifacts" otherwise). Owner / AR admin needed:
+gcloud artifacts repositories add-iam-policy-binding "$REPO" --location="$REGION" --project="$PROJECT" \
+  --member="serviceAccount:${REG_SA}" --role=roles/artifactregistry.reader --format=none
 gcloud iam service-accounts add-iam-policy-binding "$BUILD_SA" --project="$PROJECT" \
   --member="serviceAccount:${REG_SA}" --role=roles/iam.serviceAccountUser --format=none
 gcloud storage buckets add-iam-policy-binding "gs://${BUCKET}" \
